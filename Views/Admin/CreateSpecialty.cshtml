@@ -1,0 +1,39 @@
+@model Specialty
+@{
+    ViewData["Title"] = "Thêm Chuyên khoa";
+}
+
+<div class="row mb-3">
+    <div class="col-md-12">
+        <h2>Thêm Chuyên khoa mới</h2>
+        <a asp-action="Specialties" class="btn btn-secondary">Quay lại</a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <form asp-action="CreateSpecialty" method="post">
+                    <div class="mb-3">
+                        <label asp-for="SpecialtyName" class="form-label">Tên chuyên khoa *</label>
+                        <input asp-for="SpecialtyName" class="form-control" />
+                        <span asp-validation-for="SpecialtyName" class="text-danger"></span>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label asp-for="Description" class="form-label">Mô tả</label>
+                        <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+                        <span asp-validation-for="Description" class="text-danger"></span>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">Thêm chuyên khoa</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

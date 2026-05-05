@@ -1,0 +1,95 @@
+@model IEnumerable<ClinicManagement.Models.Doctor>
+@{
+    ViewData["Title"] = "Chọn bác sĩ khám";
+    var specialties = ViewBag.Specialties as IEnumerable<ClinicManagement.Models.Specialty>;
+    int? selectedSp = ViewBag.SelectedSpecialty as int?;
+}
+<div class="page-header">
+    <h2><i class="fas fa-user-md me-2 text-primary"></i>Chọn bác sĩ khám</h2>
+</div>
+<div class="card mb-4">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label mb-1 small">Chuyên khoa</label>
+                <select name="specialtyId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">-- Tất cả chuyên khoa --</option>
+                    @foreach (var s in specialties!)
+                    {
+                        if (selectedSp.HasValue && selectedSp.Value == s.SpecialtyId)
+                        {
+                            <option value="@s.SpecialtyId" selected="selected">@s.SpecialtyName</option>
+                        }
+                        else
+                        {
+                            <option value="@s.SpecialtyId">@s.SpecialtyName</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label mb-1 small">Tìm kiếm</label>
+                <input type="text" name="search" class="form-control form-control-sm"
+                       placeholder="Tên bác sĩ..." value="@ViewBag.Search" />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search me-1"></i>Tìm</button>
+                <a asp-action="Doctors" class="btn btn-outline-secondary btn-sm ms-1">Xóa lọc</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="text-center py-5 text-muted">
+        <i class="fas fa-user-md fa-3x mb-3 d-block opacity-25"></i>
+        Không có bác sĩ nào phù hợp với tiêu chí tìm kiếm
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var d in Model)
+        {
+            <div class="col-sm-6 col-lg-4">
+                <div class="doctor-card">
+                    @if (!string.IsNullOrEmpty(d.PhotoUrl))
+                    {
+                        <img src="@d.PhotoUrl" class="doctor-photo" alt="@d.User.FullName" />
+                    }
+                    else
+                    {
+                        <div class="doctor-photo-placeholder">
+                            <i class="fas fa-user-md"></i>
+                        </div>
+                    }
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <div class="fw-700">@d.Degree. @d.User.FullName</div>
+                                <span class="badge" style="background:#dbeafe;color:#2563eb;margin-top:.2rem">
+                                    @d.Specialty.SpecialtyName
+                                </span>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(d.Bio))
+                        {
+                            <p class="text-muted text-sm mb-2">
+                                @(d.Bio.Length > 80 ? d.Bio.Substring(0, 80) + "..." : d.Bio)
+                            </p>
+                        }
+                        <div class="d-flex gap-3 text-sm text-muted mb-3">
+                            <span><i class="fas fa-briefcase me-1 text-primary"></i>@d.Experience năm</span>
+                            <span><i class="fas fa-money-bill me-1 text-success"></i>@d.ExaminationFee.ToString("N0")₫</span>
+                        </div>
+                        <a asp-action="BookAppointment" asp-route-doctorId="@d.DoctorId"
+                           class="btn btn-primary btn-sm w-100">
+                            <i class="fas fa-calendar-plus me-1"></i>Đặt lịch khám
+                        </a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

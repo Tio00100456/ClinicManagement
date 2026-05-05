@@ -1,0 +1,76 @@
+@model IEnumerable<ClinicManagement.Models.Appointment>
+@{
+    ViewData["Title"] = "Trang cá nhân";
+    var patient = ViewBag.Patient as ClinicManagement.Models.User;
+}
+
+<div class="profile-header mb-4">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="profile-avatar-placeholder">@(patient?.FullName.Substring(0,1).ToUpper())</div>
+        <div>
+            <div class="fw-700 fs-5">@patient?.FullName</div>
+            <div class="opacity-75 text-sm">@patient?.Email · @patient?.PhoneNumber</div>
+            @if (!string.IsNullOrEmpty(patient?.Address))
+            {<div class="opacity-60 text-sm"><i class="fas fa-map-marker-alt me-1"></i>@patient.Address</div>}
+        </div>
+        <div class="ms-auto d-flex gap-2">
+            <a asp-action="Profile" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.3)">
+                <i class="fas fa-edit me-1"></i>Cập nhật hồ sơ
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-4"><div class="stat-card blue"><div class="stat-icon"><i class="fas fa-calendar-alt"></i></div><div class="stat-number">@ViewBag.TotalAppointments</div><div class="stat-label">Tổng lịch hẹn</div><div class="stat-bg"><i class="fas fa-calendar-alt"></i></div></div></div>
+    <div class="col-sm-4"><div class="stat-card amber"><div class="stat-icon"><i class="fas fa-hourglass-half"></i></div><div class="stat-number">@ViewBag.TotalWaiting</div><div class="stat-label">Chờ khám</div><div class="stat-bg"><i class="fas fa-hourglass-half"></i></div></div></div>
+    <div class="col-sm-4"><div class="stat-card green"><div class="stat-icon"><i class="fas fa-check-circle"></i></div><div class="stat-number">@ViewBag.TotalDone</div><div class="stat-label">Đã khám</div><div class="stat-bg"><i class="fas fa-check-circle"></i></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <h6 class="fw-700 mb-3">Truy cập nhanh</h6>
+        <div class="d-flex flex-column gap-2">
+            <a asp-action="Doctors" class="quick-action"><div class="qa-icon" style="background:#dbeafe;color:#2563eb"><i class="fas fa-calendar-plus"></i></div><div><div class="fw-600">Đặt lịch khám mới</div><small class="text-muted">Chọn bác sĩ và đặt lịch</small></div></a>
+            <a asp-action="MyAppointments" class="quick-action"><div class="qa-icon" style="background:#d1fae5;color:#065f46"><i class="fas fa-calendar-check"></i></div><div><div class="fw-600">Lịch hẹn của tôi</div><small class="text-muted">Xem tất cả lịch hẹn</small></div></a>
+            <a asp-action="MedicalHistory" class="quick-action"><div class="qa-icon" style="background:#fef3c7;color:#92400e"><i class="fas fa-file-medical"></i></div><div><div class="fw-600">Lịch sử khám bệnh</div><small class="text-muted">Xem kết quả khám</small></div></a>
+            <a asp-action="Profile" class="quick-action"><div class="qa-icon" style="background:#ede9fe;color:#5b21b6"><i class="fas fa-user-edit"></i></div><div><div class="fw-600">Cập nhật hồ sơ</div><small class="text-muted">Thông tin cá nhân</small></div></a>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <h6 class="fw-700 mb-3">Lịch hẹn sắp tới</h6>
+        @if (!Model.Any())
+        {
+            <div class="card p-4 text-center text-muted">
+                <i class="fas fa-calendar-plus fa-3x mb-3 opacity-25 d-block"></i>
+                <div class="mb-3">Bạn chưa có lịch hẹn nào sắp tới</div>
+                <a asp-action="Doctors" class="btn btn-primary">Đặt lịch khám ngay</a>
+            </div>
+        }
+        else
+        {
+            @foreach (var a in Model)
+            {
+                int daysLeft = (a.AppointmentDate - DateTime.Today).Days;
+                <div class="appointment-item d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="text-center" style="min-width:55px">
+                            <div class="fw-800 fs-4 text-primary">@a.AppointmentDate.Day</div>
+                            <div class="text-muted text-sm">Th@a.AppointmentDate.Month</div>
+                        </div>
+                        <div>
+                            <div class="fw-600">@a.Doctor.Degree. @a.Doctor.User.FullName</div>
+                            <div class="text-sm text-muted">@a.Doctor.Specialty.SpecialtyName · @a.AppointmentTime</div>
+                            <div class="text-sm text-muted"><i class="fas fa-notes-medical me-1"></i>@(a.Reason.Length > 50 ? a.Reason.Substring(0,50)+"..." : a.Reason)</div>
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        @if (daysLeft == 0){<span class="badge bg-danger">Hôm nay!</span>}
+                        else if(daysLeft == 1){<span class="badge bg-warning text-dark">Ngày mai</span>}
+                        else{<span class="badge bg-light text-muted border">Còn @daysLeft ngày</span>}
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
