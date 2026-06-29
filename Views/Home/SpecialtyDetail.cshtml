@@ -19,8 +19,9 @@
         ["Tim mach"] = "Chuyên khoa Tim mạch can thiệp và điều trị các bệnh về tim, mạch máu: tăng huyết áp, suy tim, rối loạn nhịp tim, bệnh mạch vành. Trang bị hệ thống siêu âm tim, holter 24h, điện tâm đồ tiên tiến để chẩn đoán chính xác.",
         ["Tai Mui Hong"] = "Chuyên khoa Tai Mũi Họng thăm khám và điều trị các bệnh lý: viêm xoang, viêm amidan, viêm tai giữa, polyp mũi, rối loạn thính giác. Phòng khám được trang bị nội soi tai mũi họng công nghệ cao, xử lý nhanh các ca cấp cứu.",
     };
-    string icon = specialtyIcons.ContainsKey(specialty?.SpecialtyName ?? "") ? specialtyIcons[specialty.SpecialtyName] : "fa-stethoscope";
-    string desc = specialtyDescriptions.ContainsKey(specialty?.SpecialtyName ?? "") ? specialtyDescriptions[specialty.SpecialtyName] : (specialty?.Description ?? "Chuyên khoa chất lượng cao với đội ngũ bác sĩ giàu kinh nghiệm.");
+    string specName = specialty?.SpecialtyName ?? "";
+    string icon = specialtyIcons.ContainsKey(specName) ? specialtyIcons[specName] : "fa-stethoscope";
+    string desc = specialtyDescriptions.ContainsKey(specName) ? specialtyDescriptions[specName] : (specialty?.Description ?? "Chuyên khoa chất lượng cao với đội ngũ bác sĩ giàu kinh nghiệm.");
 }
 
 <!-- BREADCRUMB -->

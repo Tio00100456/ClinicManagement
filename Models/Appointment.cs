@@ -1,14 +1,5 @@
-// ============================================================
-// ClinicManagement
-// Appointment.cs
-//
-// Mô tả   : Model đại diện cho lịch hẹn khám bệnh giữa bệnh
-//            nhân và bác sĩ. Lưu trữ thời gian, lý do khám và
-//            trạng thái xử lý của lịch hẹn.
-// Tác giả  : Nhóm 10
-// Ngày tạo : 2026-01-27
-// Phiên bản: 1.0
-// ============================================================
+// Tệp: Models/Appointment.cs
+// Mô tả: Mô hình dữ liệu lịch hẹn khám bệnh. Liên kết bệnh nhân, bác sĩ, ngày giờ và trạng thái.
 
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -16,65 +7,51 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace ClinicManagement.Models
 {
     /// <summary>
-    /// Entity đại diện cho một lịch hẹn khám bệnh.
-    /// Một lịch hẹn kết nối giữa một bệnh nhân (Patient) và một bác sĩ (Doctor).
+    /// Đại diện cho một lịch hẹn khám bệnh. Liên kết bệnh nhân với bác sĩ
+    /// trong một khung giờ cụ thể, có trạng thái và có thể kèm hồ sơ khám.
     /// </summary>
     public class Appointment
     {
-        /// <summary>Khóa chính, tự tăng.</summary>
+        /// <summary>Định danh duy nhất của lịch hẹn (khóa chính)</summary>
         [Key]
         public int AppointmentId { get; set; }
 
-        /// <summary>Khóa ngoại liên kết với bệnh nhân (User có Role = "Patient").</summary>
+        /// <summary>Khóa ngoại liên kết đến bệnh nhân (User với Role = Patient)</summary>
         [Required]
         [ForeignKey("Patient")]
         public int PatientId { get; set; }
 
-        /// <summary>Khóa ngoại liên kết với bác sĩ (bảng Doctors).</summary>
+        /// <summary>Khóa ngoại liên kết đến bác sĩ</summary>
         [Required]
         [ForeignKey("Doctor")]
         public int DoctorId { get; set; }
 
-        /// <summary>Ngày khám bệnh (chỉ lấy phần Date, không có giờ).</summary>
+        /// <summary>Ngày hẹn khám</summary>
         [Required(ErrorMessage = "Ngày hẹn là bắt buộc")]
         [DataType(DataType.Date)]
         public DateTime AppointmentDate { get; set; }
 
-        /// <summary>
-        /// Khung giờ khám dưới dạng chuỗi.
-        /// Các giá trị hợp lệ: "08:00", "09:00", "10:00", "11:00",
-        /// "13:00", "14:00", "15:00", "16:00", "17:00".
-        /// </summary>
+        /// <summary>Giờ hẹn (ví dụ: "08:00", "09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00")</summary>
         [Required(ErrorMessage = "Giờ hẹn là bắt buộc")]
         public string AppointmentTime { get; set; }
 
-        /// <summary>Lý do / triệu chứng bệnh nhân muốn khám.</summary>
+        /// <summary>Lý do khám bệnh</summary>
         [Required(ErrorMessage = "Lý do khám là bắt buộc")]
         [StringLength(500)]
         public string Reason { get; set; }
 
-        /// <summary>
-        /// Trạng thái lịch hẹn:
-        /// - "Đã đặt"  : lịch đã được tạo, đang chờ khám
-        /// - "Đã khám" : bác sĩ đã khám và lưu kết quả
-        /// - "Đã hủy"  : bệnh nhân hoặc admin đã hủy lịch
-        /// </summary>
+        /// <summary>Trạng thái lịch hẹn: "Đã đặt", "Đã khám", hoặc "Đã hủy"</summary>
         [Required]
         [StringLength(20)]
         public string Status { get; set; }
 
-        // ==================== NAVIGATION PROPERTIES ====================
-
-        /// <summary>Thông tin bệnh nhân đặt lịch.</summary>
+        /// <summary>Thuộc tính điều hướng: bệnh nhân của lịch hẹn này</summary>
         public User Patient { get; set; }
 
-        /// <summary>Thông tin bác sĩ khám.</summary>
+        /// <summary>Thuộc tính điều hướng: bác sĩ khám của lịch hẹn này</summary>
         public Doctor Doctor { get; set; }
 
-        /// <summary>
-        /// Hồ sơ y tế kết quả khám (quan hệ 1-1).
-        /// Null nếu chưa được khám (Status = "Đã đặt" hoặc "Đã hủy").
-        /// </summary>
+        /// <summary>Thuộc tính điều hướng: hồ sơ khám (nếu lịch hẹn đã được khám)</summary>
         public MedicalRecord? MedicalRecord { get; set; }
     }
 }

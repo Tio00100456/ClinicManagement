@@ -4,10 +4,10 @@ namespace ClinicManagement.Models.ViewModels
 {
     public class LoginViewModel
     {
-        [Required(ErrorMessage = "Tên đăng nhập là bắt buộc")]
+        [Required(ErrorMessage = "Vui lòng nhập tên đăng nhập")]
         public string Username { get; set; }
 
-        [Required(ErrorMessage = "Mật khẩu là bắt buộc")]
+        [Required(ErrorMessage = "Vui lòng nhập mật khẩu")]
         [DataType(DataType.Password)]
         public string Password { get; set; }
 

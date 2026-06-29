@@ -6,12 +6,15 @@
 </div>
 <div class="row justify-content-center">
     <div class="col-lg-8">
-        <div class="card">
+        <div class="card glass-card border-0 shadow-sm">
             <div class="card-header"><i class="fas fa-calendar-plus me-2 text-primary"></i>Thông tin đặt lịch</div>
             <div class="card-body">
                 <form asp-action="BookAppointment" method="post" id="bookingForm">
                     @Html.AntiForgeryToken()
-                    <div asp-validation-summary="All" class="alert alert-danger mb-3" style="display:none"></div>
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div asp-validation-summary="All" class="alert alert-danger mb-3 py-2 text-sm"></div>
+                    }
 
                     <div class="mb-3">
                         <label class="form-label">Chuyên khoa <span class="text-danger">*</span></label>
@@ -23,14 +26,14 @@
                     </div>
 
                     <!-- Doctor card preview -->
-                    <div id="doctorPreview" class="card mb-3 p-3" style="display:none;background:#f0f4ff;border:2px solid #dbeafe">
+                    <div id="doctorPreview" class="card mb-3 p-3 border-0" style="display:none; background:rgba(37,99,235,0.06); border-radius:var(--radius-sm);">
                         <div class="d-flex align-items-center gap-3">
-                            <img id="doctorPhoto" src="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#dbeafe" onerror="this.style.display='none'" />
-                            <div id="doctorPhotoPlaceholder" style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#dbeafe,#ede9fe);display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:#93c5fd"><i class="fas fa-user-md"></i></div>
+                            <img id="doctorPhoto" src="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border: 2px solid var(--primary);" onerror="this.style.display='none'" />
+                            <div id="doctorPhotoPlaceholder" style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--primary-light),var(--primary-light-hover));display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:var(--primary)"><i class="fas fa-user-md"></i></div>
                             <div>
-                                <div class="fw-700" id="selectedDoctorName">-</div>
+                                <div class="fw-700 text-dark" id="selectedDoctorName">-</div>
                                 <div class="text-sm text-muted" id="selectedDoctorInfo">-</div>
-                                <div class="text-sm" id="selectedDoctorFee" style="color:#059669;font-weight:600"></div>
+                                <div class="text-sm" id="selectedDoctorFee" style="color:var(--secondary);font-weight:600"></div>
                             </div>
                         </div>
                     </div>
@@ -61,7 +64,7 @@
 
                     <div class="mb-4">
                         <label asp-for="Reason" class="form-label">Lý do khám <span class="text-danger">*</span></label>
-                        <textarea asp-for="Reason" class="form-control" rows="3" placeholder="Mô tả triệu chứng hoặc lý do muốn khám..."></textarea>
+                        <textarea asp-for="Reason" class="form-control" rows="3" placeholder="Mô tả triệu chứng hoặc lý do muốn khám..." required></textarea>
                         <span asp-validation-for="Reason" class="text-danger small"></span>
                     </div>
 
@@ -83,6 +86,7 @@ $(function() {
     $('#dateInput').attr('min', today).val(tomorrow);
 
     var allSlots = ['08:00','09:00','10:00','11:00','13:00','14:00','15:00','16:00','17:00'];
+    var preselectedDoctorId = '@Model.DoctorId';
 
     $('#specialtySelect').change(function() {
         var sid = $(this).val();
@@ -91,18 +95,30 @@ $(function() {
         $.getJSON('/Patient/GetDoctorsBySpecialty', {specialtyId: sid}, function(docs) {
             $('#doctorSelect').html('<option value="">-- Chọn bác sĩ --</option>');
             $.each(docs, function(i, d) {
-                $('#doctorSelect').append($('<option>', {value: d.doctorId, text: d.degree+'. '+d.fullName+' — '+parseInt(d.examinationFee).toLocaleString()+'₫', 'data-photo': d.photoUrl||'', 'data-name': d.degree+'. '+d.fullName, 'data-info': d.experience+' năm kinh nghiệm', 'data-fee': parseInt(d.examinationFee).toLocaleString()+'₫'}));
+                $('#doctorSelect').append($('<option>', {
+                    value: d.doctorId,
+                    text: d.degree+'. '+d.fullName+' — '+parseInt(d.examinationFee).toLocaleString()+'₫',
+                    selected: (d.doctorId == preselectedDoctorId),
+                    'data-photo': d.photoUrl||'',
+                    'data-name': d.degree+'. '+d.fullName,
+                    'data-info': d.experience+' năm kinh nghiệm',
+                    'data-fee': parseInt(d.examinationFee).toLocaleString()+'₫'
+                }));
             });
+            // Trigger doctor change after populating
+            if ($('#doctorSelect').val()) {
+                $('#doctorSelect').trigger('change');
+            }
         });
     });
 
     $('#doctorSelect').change(function() {
         var opt = $('option:selected', this);
         if ($(this).val()) {
-            $('#selectedDoctorName').text(opt.data('name'));
-            $('#selectedDoctorInfo').text(opt.data('info'));
-            $('#selectedDoctorFee').text('Giá khám: '+opt.data('fee'));
-            var photo = opt.data('photo');
+            $('#selectedDoctorName').text(opt.attr('data-name'));
+            $('#selectedDoctorInfo').text(opt.attr('data-info'));
+            $('#selectedDoctorFee').text('Giá khám: '+opt.attr('data-fee'));
+            var photo = opt.attr('data-photo');
             if (photo) { $('#doctorPhoto').attr('src', photo).show(); $('#doctorPhotoPlaceholder').hide(); }
             else { $('#doctorPhoto').hide(); $('#doctorPhotoPlaceholder').show(); }
             $('#doctorPreview').show();
@@ -127,6 +143,11 @@ $(function() {
             $('#timeSlotContainer').html(html);
             $('#timeValue').val('');
         });
+    }
+
+    // Trigger specialty select change if it is pre-selected on load
+    if ($('#specialtySelect').val()) {
+        $('#specialtySelect').trigger('change');
     }
 });
 

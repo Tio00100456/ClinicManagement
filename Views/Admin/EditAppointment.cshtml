@@ -115,15 +115,16 @@
                     <i class="fas fa-save me-1"></i>Lưu thay đổi
                 </button>
                 <a asp-action="Appointments" class="btn btn-outline-secondary">Hủy</a>
-                <form asp-action="DeleteAppointment" method="post" class="ms-auto">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@Model.AppointmentId" />
-                    <button type="submit" class="btn btn-outline-danger"
-                            onclick="return confirm('Xóa lịch hẹn này?')">
-                        <i class="fas fa-trash me-1"></i>Xóa
-                    </button>
-                </form>
+                <button type="button" class="btn btn-outline-danger ms-auto"
+                        onclick="if(confirm('Xóa lịch hẹn này?')) document.getElementById('deleteAppointmentForm').submit();">
+                    <i class="fas fa-trash me-1"></i>Xóa
+                </button>
             </div>
+        </form>
+
+        <form asp-action="DeleteAppointment" method="post" id="deleteAppointmentForm" style="display:none">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.AppointmentId" />
         </form>
     </div>
 </div>

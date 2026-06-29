@@ -1,14 +1,6 @@
-// ============================================================
-// ClinicManagement
-// MedicalRecord.cs
-//
-// Mô tả   : Model lưu trữ kết quả khám bệnh sau khi bác sĩ
-//            hoàn thành buổi khám. Liên kết 1-1 với Appointment.
-//            Bao gồm triệu chứng, chẩn đoán và lời dặn của bác sĩ.
-// Tác giả  : Nhóm 10
-// Ngày tạo : 2026-01-27
-// Phiên bản: 1.0
-// ============================================================
+// Tệp: Models/MedicalRecord.cs
+// Mô tả: Mô hình dữ liệu hồ sơ khám bệnh, chứa triệu chứng, chẩn đoán và lời dặn dò.
+//        Được tạo sau khi bác sĩ hoàn thành khám bệnh cho một lịch hẹn.
 
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -16,56 +8,41 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace ClinicManagement.Models
 {
     /// <summary>
-    /// Entity lưu kết quả khám bệnh (hồ sơ y tế).
-    /// Được tạo bởi bác sĩ khi hoàn thành khám, liên kết 1-1 với Appointment.
-    /// Bệnh nhân có thể xem lại trong phần lịch sử khám bệnh.
+    /// Đại diện cho hồ sơ khám bệnh (kết quả khám). Được tạo khi một cuộc hẹn
+    /// được hoàn thành bởi bác sĩ, chứa triệu chứng, chẩn đoán và lời khuyên.
     /// </summary>
     public class MedicalRecord
     {
-        /// <summary>Khóa chính, tự tăng.</summary>
+        /// <summary>Định danh duy nhất của hồ sơ khám (khóa chính)</summary>
         [Key]
         public int RecordId { get; set; }
 
-        /// <summary>
-        /// Khóa ngoại liên kết với lịch hẹn tương ứng (quan hệ 1-1).
-        /// Một lịch hẹn chỉ có tối đa một hồ sơ y tế.
-        /// </summary>
+        /// <summary>Khóa ngoại liên kết đến Appointment (lịch hẹn này đã được khám)</summary>
         [Required]
         [ForeignKey("Appointment")]
         public int AppointmentId { get; set; }
 
-        /// <summary>
-        /// Triệu chứng mà bệnh nhân mô tả và bác sĩ ghi nhận.
-        /// Ví dụ: "Đau đầu, sốt cao 39°C, mệt mỏi".
-        /// </summary>
+        /// <summary>Triệu chứng/tình trạng bệnh nhân khi khám</summary>
         [Required(ErrorMessage = "Triệu chứng là bắt buộc")]
         [StringLength(1000)]
         public string Symptoms { get; set; }
 
-        /// <summary>
-        /// Chẩn đoán của bác sĩ sau khi thăm khám.
-        /// Ví dụ: "Viêm họng cấp tính", "Cảm cúm thông thường".
-        /// </summary>
+        /// <summary>Chẩn đoán/kết luận của bác sĩ sau khám</summary>
         [Required(ErrorMessage = "Chẩn đoán là bắt buộc")]
         [StringLength(1000)]
         public string Diagnosis { get; set; }
 
-        /// <summary>
-        /// Lời dặn, hướng dẫn điều trị và đơn thuốc của bác sĩ.
-        /// Ví dụ: "Uống nhiều nước, nghỉ ngơi, tái khám sau 3 ngày".
-        /// </summary>
+        /// <summary>Lời khuyên điều trị và hướng dẫn theo dõi sau khám</summary>
         [Required(ErrorMessage = "Lời dặn là bắt buộc")]
         [StringLength(1000)]
         public string Advice { get; set; }
 
-        /// <summary>Ngày thực hiện khám bệnh (chỉ lấy phần Date).</summary>
+        /// <summary>Ngày khám (thường trùng với AppointmentDate)</summary>
         [Required]
         [DataType(DataType.Date)]
         public DateTime ExaminationDate { get; set; }
 
-        // ==================== NAVIGATION PROPERTIES ====================
-
-        /// <summary>Lịch hẹn tương ứng với hồ sơ y tế này.</summary>
+        /// <summary>Thuộc tính điều hướng: lịch hẹn liên quan đến hồ sơ khám này</summary>
         public Appointment Appointment { get; set; }
     }
 }

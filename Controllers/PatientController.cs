@@ -1,16 +1,8 @@
-// ============================================================
-// ClinicManagement
-// PatientController.cs
-//
-// Mô tả   : Controller dành cho bệnh nhân trong hệ thống quản
-//            lý phòng khám. Cung cấp các chức năng: xem lịch
-//            hẹn sắp tới, tìm và đặt lịch bác sĩ, hủy lịch hẹn,
-//            xem lịch sử khám bệnh và cập nhật hồ sơ cá nhân.
-//            Chỉ người dùng có vai trò "Patient" mới được truy cập.
-// Tác giả  : Nhóm 10
-// Ngày tạo : 2026-01-27
-// Phiên bản: 1.0
-// ============================================================
+// Tệp: Controllers/PatientController.cs
+// Mô tả: Controller chứa các action dành cho bệnh nhân đã xác thực để
+//         duyệt bác sĩ, đặt và quản lý lịch hẹn, xem hồ sơ bệnh án và thông tin cá nhân.
+// Ghi chú: Controller này giả định ứng dụng sử dụng phân quyền theo vai trò
+//          và id người dùng bệnh nhân được lưu trong claim ClaimTypes.NameIdentifier.
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,341 +14,229 @@ using System.Security.Claims;
 
 namespace ClinicManagement.Controllers
 {
-    /// <summary>
-    /// Controller dành riêng cho bệnh nhân (Patient).
-    /// Phân quyền: chỉ tài khoản có Role = "Patient" mới được truy cập.
-    /// </summary>
     [Authorize(Roles = "Patient")]
+    /// <summary>
+    /// Xử lý tất cả các action dành cho bệnh nhân, như liệt kê bác sĩ, đặt lịch,
+    /// xem danh sách lịch hẹn và hồ sơ bệnh án, và chỉnh sửa thông tin cá nhân.
+    /// </summary>
     public class PatientController : Controller
     {
-        // DbContext để thao tác với CSDL
+        // DbContext của EF Core dùng để truy vấn và lưu trữ các thực thể domain.
         private readonly ApplicationDbContext _context;
 
         /// <summary>
-        /// Khởi tạo controller với ApplicationDbContext qua DI.
+        /// Hàm dựng controller. DbContext được tiêm bởi Dependency Injection.
         /// </summary>
+        /// <param name="context">DbContext của ứng dụng</param>
         public PatientController(ApplicationDbContext context) { _context = context; }
 
         /// <summary>
-        /// Lấy UserId của bệnh nhân đang đăng nhập từ claim xác thực.
-        /// Được dùng nội bộ trong các action để xác định bệnh nhân hiện tại.
+        /// Phương thức trợ giúp lấy id của người dùng đang đăng nhập từ claims.
+        /// Sẽ ném nếu claim không tồn tại hoặc không thể parse sang int.
         /// </summary>
-        /// <returns>UserId của bệnh nhân hiện tại</returns>
+        /// <returns>Id người dùng (int) từ ClaimTypes.NameIdentifier</returns>
         private int GetUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-        // ==================== TRANG CHỦ BỆNH NHÂN ====================
-
         /// <summary>
-        /// Trang chủ bệnh nhân: hiển thị danh sách lịch hẹn sắp tới
-        /// và thống kê nhanh (tổng lịch, đã khám, đang chờ).
+        /// Trang tổng quan cho bệnh nhân. Hiển thị các lịch hẹn sắp tới và một số
+        /// thống kê tóm tắt (tổng số lịch, đã khám, đang chờ).
         /// </summary>
+        /// <returns>View chứa danh sách các lịch hẹn sắp tới</returns>
         public IActionResult Index()
         {
             var userId = GetUserId();
-
-            // Lấy danh sách lịch hẹn đang chờ khám, sắp xếp gần nhất lên đầu
             var upcomingAppointments = _context.Appointments
-                .Include(a => a.Doctor).ThenInclude(d => d.User)
-                .Include(a => a.Doctor).ThenInclude(d => d.Specialty)
+                .Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Doctor).ThenInclude(d => d.Specialty)
                 .Where(a => a.PatientId == userId && a.Status == "Đã đặt")
                 .OrderBy(a => a.AppointmentDate).ThenBy(a => a.AppointmentTime).ToList();
 
             var patient = _context.Users.Find(userId);
             ViewBag.Patient = patient;
-
-            // Thống kê nhanh trên dashboard bệnh nhân
             ViewBag.TotalAppointments = _context.Appointments.Count(a => a.PatientId == userId);
-            ViewBag.TotalDone         = _context.Appointments.Count(a => a.PatientId == userId && a.Status == "Đã khám");
-            ViewBag.TotalWaiting      = _context.Appointments.Count(a => a.PatientId == userId && a.Status == "Đã đặt");
-
+            ViewBag.TotalDone = _context.Appointments.Count(a => a.PatientId == userId && a.Status == "Đã khám");
+            ViewBag.TotalWaiting = _context.Appointments.Count(a => a.PatientId == userId && a.Status == "Đã đặt");
             return View(upcomingAppointments);
         }
 
-        // ==================== TÌM BÁC SĨ ====================
-
         /// <summary>
-        /// Hiển thị danh sách bác sĩ, hỗ trợ lọc theo chuyên khoa và tìm kiếm theo tên.
+        /// Liệt kê bác sĩ, có thể lọc theo chuyên khoa hoặc từ khóa tìm kiếm.
+        /// Thiết lập ViewBag cho danh sách chuyên khoa và bộ lọc được chọn.
         /// </summary>
-        /// <param name="specialtyId">ID chuyên khoa để lọc (tùy chọn)</param>
-        /// <param name="search">Từ khóa tìm kiếm theo tên hoặc chuyên khoa (tùy chọn)</param>
+        /// <param name="specialtyId">Id chuyên khoa (tùy chọn) để lọc bác sĩ</param>
+        /// <param name="search">Từ khóa tìm kiếm (tên bác sĩ hoặc tên chuyên khoa)</param>
+        /// <returns>View chứa danh sách bác sĩ đã lọc</returns>
         public IActionResult Doctors(int? specialtyId, string? search)
         {
             var query = _context.Doctors.Include(d => d.User).Include(d => d.Specialty).AsQueryable();
-
-            // Lọc theo chuyên khoa nếu người dùng chọn
-            if (specialtyId.HasValue)
-                query = query.Where(d => d.SpecialtyId == specialtyId.Value);
-
-            // Tìm kiếm theo tên bác sĩ hoặc tên chuyên khoa
-            if (!string.IsNullOrEmpty(search))
-                query = query.Where(d => d.User.FullName.Contains(search) || d.Specialty.SpecialtyName.Contains(search));
-
-            ViewBag.Specialties      = _context.Specialties.ToList();
+            if (specialtyId.HasValue) query = query.Where(d => d.SpecialtyId == specialtyId.Value);
+            if (!string.IsNullOrEmpty(search)) query = query.Where(d => d.User.FullName.Contains(search) || d.Specialty.SpecialtyName.Contains(search));
+            ViewBag.Specialties = _context.Specialties.ToList();
             ViewBag.SelectedSpecialty = specialtyId;
-            ViewBag.Search           = search;
+            ViewBag.Search = search;
             return View(query.ToList());
         }
 
-        // ==================== ĐẶT LỊCH HẸN ====================
-
         /// <summary>
-        /// Hiển thị form đặt lịch hẹn (GET).
-        /// Nếu được truyền doctorId, tự động chọn sẵn bác sĩ và chuyên khoa.
+        /// GET: Chuẩn bị trang đặt lịch. Nếu truyền doctorId thì sẽ chọn trước
+        /// bác sĩ và chuyên khoa tương ứng, đồng thời đặt ngày mặc định.
         /// </summary>
-        /// <param name="doctorId">ID bác sĩ được chọn sẵn (tùy chọn)</param>
+        /// <param name="doctorId">Id bác sĩ (tùy chọn) để chọn trước</param>
+        /// <returns>View với BookAppointmentViewModel</returns>
         public IActionResult BookAppointment(int? doctorId)
         {
-            // Khởi tạo ViewModel với ngày đặt lịch mặc định là ngày mai
-            var model = new BookAppointmentViewModel
-            {
-                Specialties     = _context.Specialties.ToList(),
-                AppointmentDate = DateTime.Today.AddDays(1)
-            };
-
-            // Nếu có doctorId, tự động điền sẵn chuyên khoa và bác sĩ
+            var model = new BookAppointmentViewModel { Specialties = _context.Specialties.ToList(), AppointmentDate = DateTime.Today.AddDays(1) };
             if (doctorId.HasValue)
             {
-                var doctor = _context.Doctors.Include(d => d.User).Include(d => d.Specialty)
-                    .FirstOrDefault(d => d.DoctorId == doctorId.Value);
-                if (doctor != null)
-                {
-                    model.SpecialtyId = doctor.SpecialtyId;
-                    model.DoctorId    = doctor.DoctorId;
-                    model.Doctors     = new List<Doctor> { doctor };
-                }
+                var doctor = _context.Doctors.Include(d => d.User).Include(d => d.Specialty).FirstOrDefault(d => d.DoctorId == doctorId.Value);
+                if (doctor != null) { model.SpecialtyId = doctor.SpecialtyId; model.DoctorId = doctor.DoctorId; model.Doctors = new List<Doctor> { doctor }; }
             }
             return View(model);
         }
 
         /// <summary>
-        /// API: Trả về danh sách bác sĩ theo chuyên khoa để cập nhật dropdown.
-        /// Được gọi bằng AJAX khi người dùng chọn chuyên khoa trong form đặt lịch.
+        /// API AJAX: trả về danh sách bác sĩ (JSON) thuộc chuyên khoa được chọn.
+        /// Dùng để client cập nhật danh sách bác sĩ động.
         /// </summary>
-        /// <param name="specialtyId">ID chuyên khoa</param>
-        /// <returns>Mảng JSON: [{doctorId, fullName, degree, experience, examinationFee, photoUrl}]</returns>
+        /// <param name="specialtyId">Id chuyên khoa</param>
+        /// <returns>Mảng JSON chứa các thông tin bác sĩ đơn giản</returns>
         [HttpGet]
         public JsonResult GetDoctorsBySpecialty(int specialtyId)
         {
-            var doctors = _context.Doctors.Include(d => d.User)
-                .Where(d => d.SpecialtyId == specialtyId)
-                .Select(d => new
-                {
-                    doctorId       = d.DoctorId,
-                    fullName       = d.User.FullName,
-                    degree         = d.Degree,
-                    experience     = d.Experience,
-                    examinationFee = d.ExaminationFee,
-                    photoUrl       = d.PhotoUrl
-                })
+            var doctors = _context.Doctors.Include(d => d.User).Where(d => d.SpecialtyId == specialtyId)
+                .Select(d => new { doctorId = d.DoctorId, fullName = d.User.FullName, degree = d.Degree, experience = d.Experience, examinationFee = d.ExaminationFee, photoUrl = d.PhotoUrl })
                 .ToList();
             return Json(doctors);
         }
 
         /// <summary>
-        /// API: Trả về danh sách khung giờ còn trống của bác sĩ trong một ngày.
-        /// Được gọi bằng AJAX khi chọn bác sĩ và ngày để cập nhật dropdown giờ.
+        /// API AJAX: trả về các khung giờ có sẵn cho bác sĩ trong một ngày cụ thể,
+        /// bằng cách loại bỏ các khung giờ đã bị đặt (không bao gồm các lịch đã hủy).
         /// </summary>
-        /// <param name="doctorId">ID bác sĩ</param>
+        /// <param name="doctorId">Id bác sĩ</param>
         /// <param name="date">Ngày cần kiểm tra</param>
-        /// <returns>Mảng JSON các chuỗi giờ còn trống</returns>
+        /// <returns>Danh sách JSON các chuỗi thời gian có sẵn</returns>
         [HttpGet]
         public JsonResult GetAvailableTimeSlots(int doctorId, DateTime date)
         {
-            var allSlots    = new[] { "08:00", "09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00" };
-            var bookedSlots = _context.Appointments
-                .Where(a => a.DoctorId == doctorId && a.AppointmentDate == date && a.Status != "Đã hủy")
-                .Select(a => a.AppointmentTime).ToList();
+            var allSlots = new[] { "08:00", "09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00" };
+            var bookedSlots = _context.Appointments.Where(a => a.DoctorId == doctorId && a.AppointmentDate == date && a.Status != "Đã hủy").Select(a => a.AppointmentTime).ToList();
             return Json(allSlots.Except(bookedSlots).ToList());
         }
 
         /// <summary>
-        /// Xử lý đặt lịch hẹn mới (POST).
-        /// Kiểm tra ngày hẹn hợp lệ và không xung đột với lịch đã đặt.
+        /// POST: Thực hiện tạo lịch hẹn mới cho bệnh nhân hiện tại.
+        /// Thực hiện kiểm tra không cho đặt lịch trong quá khứ và không trùng lịch.
         /// </summary>
+        /// <param name="model">Dữ liệu đặt lịch gửi từ form</param>
+        /// <returns>Chuyển hướng về MyAppointments khi thành công hoặc trả về view với lỗi</returns>
         [HttpPost][ValidateAntiForgeryToken]
         public IActionResult BookAppointment(BookAppointmentViewModel model)
         {
             if (ModelState.IsValid)
             {
                 var userId = GetUserId();
-
-                // Kiểm tra ngày hẹn phải từ hôm nay trở đi
-                if (model.AppointmentDate < DateTime.Today)
-                {
-                    ModelState.AddModelError("AppointmentDate", "Ngày hẹn phải từ hôm nay trở đi");
-                    model.Specialties = _context.Specialties.ToList();
-                    return View(model);
-                }
-
-                // Kiểm tra khung giờ chưa bị đặt bởi bệnh nhân khác
-                var isDuplicate = _context.Appointments.Any(a =>
-                    a.DoctorId == model.DoctorId &&
-                    a.AppointmentDate == model.AppointmentDate &&
-                    a.AppointmentTime == model.AppointmentTime &&
-                    a.Status != "Đã hủy");
-
-                if (isDuplicate)
-                {
-                    ModelState.AddModelError("", "Lịch hẹn này đã được đặt. Vui lòng chọn giờ khác.");
-                    model.Specialties = _context.Specialties.ToList();
-                    return View(model);
-                }
-
-                _context.Appointments.Add(new Appointment
-                {
-                    PatientId       = userId,
-                    DoctorId        = model.DoctorId,
-                    AppointmentDate = model.AppointmentDate,
-                    AppointmentTime = model.AppointmentTime,
-                    Reason          = model.Reason,
-                    Status          = "Đã đặt"
-                });
+                if (model.AppointmentDate < DateTime.Today) { ModelState.AddModelError("AppointmentDate", "Ngày hẹn phải từ hôm nay trở đi"); model.Specialties = _context.Specialties.ToList(); return View(model); }
+                var isDuplicate = _context.Appointments.Any(a => a.DoctorId == model.DoctorId && a.AppointmentDate.Date == model.AppointmentDate.Date && a.AppointmentTime == model.AppointmentTime && a.Status != "Đã hủy");
+                if (isDuplicate) { ModelState.AddModelError("", "Lịch hẹn này đã được đặt. Vui lòng chọn giờ khác."); model.Specialties = _context.Specialties.ToList(); return View(model); }
+                _context.Appointments.Add(new Appointment { PatientId = userId, DoctorId = model.DoctorId, AppointmentDate = model.AppointmentDate, AppointmentTime = model.AppointmentTime, Reason = model.Reason, Status = "Đã đặt" });
                 _context.SaveChanges();
                 TempData["SuccessMessage"] = "Đặt lịch khám thành công!";
                 return RedirectToAction("MyAppointments");
             }
-
-            // Reload danh sách chuyên khoa nếu form không hợp lệ
             model.Specialties = _context.Specialties.ToList();
             return View(model);
         }
 
-        // ==================== QUẢN LÝ LỊCH HẸN CÁ NHÂN ====================
-
         /// <summary>
-        /// Hiển thị tất cả lịch hẹn của bệnh nhân hiện tại.
-        /// Sắp xếp từ mới nhất đến cũ nhất.
+        /// Liệt kê tất cả lịch hẹn của bệnh nhân hiện tại (cả quá khứ và tương lai).
         /// </summary>
+        /// <returns>View chứa danh sách lịch hẹn của bệnh nhân</returns>
         public IActionResult MyAppointments()
         {
             var userId = GetUserId();
-            var appointments = _context.Appointments
-                .Include(a => a.Doctor).ThenInclude(d => d.User)
-                .Include(a => a.Doctor).ThenInclude(d => d.Specialty)
-                .Where(a => a.PatientId == userId)
-                .OrderByDescending(a => a.AppointmentDate)
-                .ThenBy(a => a.AppointmentTime).ToList();
+            var appointments = _context.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Doctor).ThenInclude(d => d.Specialty)
+                .Where(a => a.PatientId == userId).OrderByDescending(a => a.AppointmentDate).ThenBy(a => a.AppointmentTime).ToList();
             return View(appointments);
         }
 
         /// <summary>
-        /// Hủy một lịch hẹn của bệnh nhân (POST).
-        /// Quy tắc: chỉ được hủy lịch hẹn có trạng thái "Đã đặt"
-        /// và phải hủy trước ngày khám ít nhất 1 ngày.
+        /// Hủy lịch hẹn nếu lịch thuộc về bệnh nhân hiện tại và có thể hủy
+        /// (phải hủy trước ít nhất 1 ngày). Dùng POST để ngăn CSRF.
         /// </summary>
-        /// <param name="id">ID lịch hẹn cần hủy</param>
+        /// <param name="id">Id lịch hẹn cần hủy</param>
+        /// <returns>Chuyển hướng về MyAppointments</returns>
         [HttpPost][ValidateAntiForgeryToken]
         public IActionResult CancelAppointment(int id)
         {
             var userId = GetUserId();
             var a = _context.Appointments.Find(id);
-
-            // Xác minh lịch hẹn thuộc về bệnh nhân này và đang ở trạng thái chờ
             if (a != null && a.PatientId == userId && a.Status == "Đã đặt")
             {
-                // Chỉ cho hủy nếu còn ít nhất 1 ngày trước ngày khám
-                if ((a.AppointmentDate - DateTime.Today).Days >= 1)
-                {
-                    a.Status = "Đã hủy";
-                    _context.SaveChanges();
-                    TempData["SuccessMessage"] = "Hủy lịch hẹn thành công!";
-                }
-                else
-                {
-                    TempData["ErrorMessage"] = "Chỉ có thể hủy lịch trước 1 ngày!";
-                }
+                if (a.AppointmentDate.Date >= DateTime.Today.AddDays(1)) { a.Status = "Đã hủy"; _context.SaveChanges(); TempData["SuccessMessage"] = "Hủy lịch hẹn thành công!"; }
+                else TempData["ErrorMessage"] = "Chỉ có thể hủy lịch trước 1 ngày!";
             }
             return RedirectToAction("MyAppointments");
         }
 
-        // ==================== LỊCH SỬ KHÁM BỆNH ====================
-
         /// <summary>
-        /// Hiển thị lịch sử khám bệnh của bệnh nhân hiện tại.
-        /// Bao gồm tất cả hồ sơ y tế, sắp xếp từ gần nhất.
+        /// Trả về hồ sơ bệnh án liên quan đến bệnh nhân hiện tại.
+        /// Các bản ghi trả về bao gồm thông tin cuộc hẹn và bác sĩ liên quan.
         /// </summary>
+        /// <returns>View chứa danh sách hồ sơ bệnh án của bệnh nhân</returns>
         public IActionResult MedicalHistory()
         {
             var userId = GetUserId();
-            var records = _context.MedicalRecords
-                .Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User)
-                .Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.Specialty)
-                .Where(m => m.Appointment.PatientId == userId)
-                .OrderByDescending(m => m.ExaminationDate).ToList();
+            var records = _context.MedicalRecords.Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User).Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.Specialty)
+                .Where(m => m.Appointment.PatientId == userId).OrderByDescending(m => m.ExaminationDate).ToList();
             return View(records);
         }
 
         /// <summary>
-        /// Hiển thị chi tiết một hồ sơ y tế cụ thể của bệnh nhân.
-        /// Kiểm tra hồ sơ thuộc về bệnh nhân hiện tại để tránh xem trộm dữ liệu.
+        /// Hiển thị chi tiết một hồ sơ bệnh án cụ thể thuộc về bệnh nhân hiện tại.
+        /// Trả về 404 nếu không tìm thấy hoặc hồ sơ không thuộc về bệnh nhân.
         /// </summary>
-        /// <param name="id">ID hồ sơ y tế cần xem</param>
+        /// <param name="id">Id hồ sơ bệnh án</param>
+        /// <returns>View chi tiết hồ sơ bệnh án hoặc NotFound()</returns>
         public IActionResult MedicalRecordDetail(int id)
         {
             var userId = GetUserId();
-            var record = _context.MedicalRecords
-                .Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User)
-                .Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.Specialty)
-                // Lọc theo bệnh nhân để đảm bảo chỉ xem hồ sơ của chính mình
+            var record = _context.MedicalRecords.Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User).Include(m => m.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.Specialty)
                 .FirstOrDefault(m => m.RecordId == id && m.Appointment.PatientId == userId);
-
             if (record == null) return NotFound();
             return View(record);
         }
 
-        // ==================== HỒ SƠ CÁ NHÂN ====================
-
         /// <summary>
-        /// Hiển thị hồ sơ cá nhân của bệnh nhân đang đăng nhập (GET).
-        /// Map dữ liệu từ User sang UpdateProfileViewModel để hiển thị form.
+        /// GET: Tải thông tin hồ sơ bệnh nhân để chỉnh sửa. Model trả về là
+        /// UpdateProfileViewModel được gán từ dữ liệu người dùng hiện tại.
         /// </summary>
+        /// <returns>View chứa form chỉnh sửa hồ sơ</returns>
         public IActionResult Profile()
         {
-            var userId  = GetUserId();
+            var userId = GetUserId();
             var patient = _context.Users.Find(userId);
             if (patient == null) return NotFound();
-
-            // Map từ entity sang ViewModel
-            var model = new UpdateProfileViewModel
-            {
-                FullName         = patient.FullName,
-                DateOfBirth      = patient.DateOfBirth,
-                Gender           = patient.Gender,
-                PhoneNumber      = patient.PhoneNumber,
-                Email            = patient.Email,
-                Address          = patient.Address,
-                EmergencyContact = patient.EmergencyContact,
-                MedicalHistory   = patient.MedicalHistory
-            };
+            var model = new UpdateProfileViewModel { FullName = patient.FullName, DateOfBirth = patient.DateOfBirth, Gender = patient.Gender, PhoneNumber = patient.PhoneNumber, Email = patient.Email, Address = patient.Address, EmergencyContact = patient.EmergencyContact, MedicalHistory = patient.MedicalHistory };
             return View(model);
         }
 
         /// <summary>
-        /// Xử lý cập nhật hồ sơ cá nhân của bệnh nhân (POST).
-        /// Cho phép thay đổi thông tin cá nhân và mật khẩu.
+        /// POST: Lưu các thay đổi hồ sơ do bệnh nhân gửi. Nếu cung cấp mật khẩu mới
+        /// thì sẽ ghi đè mật khẩu lưu trữ (ví dụ này giả định lưu mật khẩu ở dạng
+        /// thuần văn bản; nên cân nhắc băm mật khẩu thực tế).
         /// </summary>
+        /// <param name="model">Giá trị hồ sơ do người dùng gửi</param>
+        /// <returns>Chuyển hướng về Profile khi thành công hoặc trả về view với lỗi xác thực</returns>
         [HttpPost][ValidateAntiForgeryToken]
         public async Task<IActionResult> Profile(UpdateProfileViewModel model)
         {
             if (ModelState.IsValid)
             {
-                var userId  = GetUserId();
+                var userId = GetUserId();
                 var patient = await _context.Users.FindAsync(userId);
                 if (patient == null) return NotFound();
-
-                // Cập nhật các trường thông tin cá nhân
-                patient.FullName         = model.FullName;
-                patient.DateOfBirth      = model.DateOfBirth;
-                patient.Gender           = model.Gender;
-                patient.PhoneNumber      = model.PhoneNumber;
-                patient.Email            = model.Email;
-                patient.Address          = model.Address;
-                patient.EmergencyContact = model.EmergencyContact;
-                patient.MedicalHistory   = model.MedicalHistory;
-
-                // Chỉ cập nhật mật khẩu khi bệnh nhân nhập giá trị mới
+                patient.FullName = model.FullName; patient.DateOfBirth = model.DateOfBirth; patient.Gender = model.Gender; patient.PhoneNumber = model.PhoneNumber; patient.Email = model.Email; patient.Address = model.Address; patient.EmergencyContact = model.EmergencyContact; patient.MedicalHistory = model.MedicalHistory;
                 if (!string.IsNullOrEmpty(model.NewPassword)) patient.Password = model.NewPassword;
-
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = "Cập nhật hồ sơ thành công!";
                 return RedirectToAction("Profile");
